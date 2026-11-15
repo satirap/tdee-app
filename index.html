@@ -546,7 +546,7 @@ button:focus:not(:focus-visible){outline:none}
 </div>
 
 <script type="module">
-const APP_VERSION = '1.20.0', APP_BUILD = '2026-11-09 00:24'; // stamped by stamp.sh before each commit
+const APP_VERSION = '1.21.0', APP_BUILD = '2026-11-15 18:37'; // stamped by stamp.sh before each commit
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getFirestore, doc, onSnapshot, setDoc, updateDoc, increment, deleteField, FieldPath } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { firebaseConfig } from './firebase-config.js';
@@ -1994,6 +1994,7 @@ let mealFold = lsGet('tdee-mealfold', {}), ringMin = lsGet('tdee-ringfold', true
 let mealSel = null;
 const TO_PERSON_ICON = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="16.5" cy="8" r="3"/><path d="M11.5 19.5c.5-3 2.5-4.6 5-4.6s4.5 1.6 5 4.6"/><path d="M2.5 12h7.5M7.5 9l2.8 3-2.8 3"/></svg>';
 const PLATE_ICON = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13" cy="12.5" r="6.5"/><circle cx="13" cy="12.5" r="3.3"/><path d="M3 4.5v4a1.5 1.5 0 0 0 3 0v-4M4.5 10v9.5"/><path d="M21.5 4.5c-1.2.8-1.6 2.6-1.6 4.5h1.6v10.5"/></svg>';
+const TO_DAY_ICON = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16" rx="2"/><path d="M3 9h18M8 2.5v4M16 2.5v4"/><path d="M9 15h6M13 12.5l2.5 2.5-2.5 2.5"/></svg>';
 function toast(msg) {
   const t = Object.assign(document.createElement('div'), { className: 'toast', textContent: msg });
   document.body.append(t);
@@ -2029,10 +2030,13 @@ function mealGroups(p, d, items) {
     const kc = its.filter(isEaten).reduce((t, y) => t + eff(y).kcal, 0), kp = its.filter(x => x.plan).reduce((t, y) => t + eff(y).kcal, 0), sel = mealSel?.meal === k && k ? mealSel : null, fold = !sel && !!(k && its.length && mealFold[k]);
     const oname = IDS.find(x => x !== S.tab) === 'ton' ? 'ต้น' : 'พัช';
     if (sel) return `<div class="mgroup selecting" data-mc="${k}">
-      <div class="mhead"><span class="mname">${ic} ${sel.mode === 'copy' ? `เลือกรายการที่จะคัดลอกไปให้${oname}` : 'เลือกรายการที่จะรวมเป็นชุด'}</span></div>
+      <div class="mhead"><span class="mname">${ic} ${sel.mode === 'copy' ? `เลือกรายการที่จะคัดลอกไปให้${oname}` : sel.mode === 'copyday' ? 'เลือกรายการที่จะคัดลอกไปอีกวัน' : 'เลือกรายการที่จะรวมเป็นชุด'}</span></div>
       ${its.map(x => `<button class="it selrow${sel.ids.has(x.id) ? ' on' : ''}" data-selitem="${x.id}"><i class="ck" aria-hidden="true"></i><span class="nm">${esc(x.name)}</span><span class="kc">${fmt(lineKcal(x))} <small>kcal</small></span></button>`).join('')}
       <div class="selbar">${sel.mode === 'copy'
         ? `<button class="btn" data-selcopy ${sel.ids.size ? '' : 'disabled'} style="background:${C(IDS.find(x => x !== S.tab))}">→ คัดลอกไปให้${oname}${sel.ids.size ? ` (${sel.ids.size})` : ''}</button>`
+        : sel.mode === 'copyday'
+        ? `<label class="dlabel sel-to">ไปวันที่<input type="date" data-selday max="${maxDayStr()}" value="${sel.toDate}" aria-label="วันปลายทาง"></label>
+        <button class="btn" data-selcopyday ${sel.ids.size && sel.toDate !== d ? '' : 'disabled'}>→ คัดลอกไป ${esc(dayLabel(sel.toDate))}${sel.ids.size ? ` (${sel.ids.size})` : ''}</button>`
         : `<input id="selName" value="${esc(sel.name)}" placeholder="ชื่อชุด" autocomplete="off">
         <button class="btn" data-selsave ${sel.ids.size < 2 ? 'disabled' : ''}>🍽 รวมเป็นชุด${sel.ids.size ? ` (${sel.ids.size})` : ''}</button>`}
         <button class="ghost" data-selcancel>ยกเลิก</button></div>
@@ -2040,7 +2044,8 @@ function mealGroups(p, d, items) {
     return `<div class="mgroup${fold ? ' fold' : ''}" data-mealslot="${k}">
       <div class="mhead"${k && its.length ? ` data-mfold="${k}"` : ''}><span class="mleft"><span class="mname">${ic} ${n}${fold ? `<em> · ${its.length} รายการ</em>` : ''}</span>
         ${k && its.length && !fold ? (o => `<button class="micon" data-copymeal="${k}" style="color:${C(o)};background:color-mix(in srgb, ${C(o)} 14%, transparent)" title="เลือกรายการคัดลอกไปให้${o === 'ton' ? 'ต้น' : 'พัช'}" aria-label="เลือกรายการคัดลอกไปให้${o === 'ton' ? 'ต้น' : 'พัช'}">${TO_PERSON_ICON}</button>`)(IDS.find(x => x !== S.tab)) : ''}
-        ${k && its.length >= 2 && !fold ? `<button class="micon" data-savemeal="${k}" title="เลือกรายการรวมเป็นชุด" aria-label="เลือกรายการรวมเป็นชุด">${PLATE_ICON}</button>` : ''}</span>
+        ${k && its.length >= 2 && !fold ? `<button class="micon" data-savemeal="${k}" title="เลือกรายการรวมเป็นชุด" aria-label="เลือกรายการรวมเป็นชุด">${PLATE_ICON}</button>` : ''}
+        ${k && its.length && !fold ? `<button class="micon" data-copyday="${k}" title="เลือกรายการคัดลอกไปอีกวัน" aria-label="เลือกรายการคัดลอกไปอีกวัน">${TO_DAY_ICON}</button>` : ''}</span>
         <span class="mright">${kp ? `<em class="plank">แผน ${fmt(kp)}</em>` : ''}${its.length ? `<b>${fmt(kc)} <small>kcal</small></b>` : '<span class="muted">–</span>'}
         ${fold ? `<button class="micon plus" data-addto="${k}" aria-label="เพิ่มอาหาร">+</button>` : ''}
         ${k && its.length ? '<i class="mchev" aria-hidden="true"></i>' : ''}</span></div>
@@ -3029,6 +3034,32 @@ function bind() {
     mealSel = null;
     save(); render();
     toast(`คัดลอก ${its.length} รายการ ไป${mn}ของ${oname}แล้ว`);
+  });
+  // Copy picked lines to the SAME person on another day. Append-only; the target day's lines are never touched.
+  // Fresh ids; plan flag follows the target day (future = แผน, today/past = กินแล้ว).
+  document.querySelectorAll('[data-copyday]').forEach(b => b.onclick = () => {
+    const k = b.dataset.copyday;
+    const def = new Date(dayMs(day) + 864e5).toISOString().slice(0, 10);
+    mealSel = { mode: 'copyday', meal: k, toDate: def > maxDayStr() ? maxDayStr() : def, ids: new Set(list().filter(x => x.meal === k).map(x => x.id)) };
+    openItem = null; render();
+  });
+  const selday = document.querySelector('[data-selday]');
+  if (selday) selday.onchange = () => { if (selday.value && mealSel) { mealSel.toDate = selday.value; render(); } };
+  on('[data-selcopyday]', () => {
+    const to = mealSel.toDate;
+    const its = list().filter(x => mealSel.ids.has(x.id));
+    if (!its.length || !to || to === day) return;
+    const tlist = ((p.log ||= {})[to] ||= []);
+    if (!tlist.length && p.days?.[to]?.kcal) tlist.push({ id: uid(), name: 'ยอดที่บันทึกไว้ก่อนหน้า', p: 0, c: 0, f: 0, kcal: p.days[to].kcal, qty: 1, amount: 1, unit: 's' });
+    const plan = isFutureDay(to);
+    const copy = x => { const c = { ...structuredClone(x), id: uid(), ...(x.parts ? { parts: x.parts.map(y => ({ ...structuredClone(y), id: uid() })) } : {}) }; if (plan) c.plan = true; else delete c.plan; return c; };
+    tlist.push(...its.map(copy));
+    recordDay(p, to, true);
+    for (const x of its) if (x.foodId) sharedWrite({ [`uses.${x.foodId}`]: increment(1) });
+    const lbl = dayLabel(to);
+    mealSel = null;
+    save(); render();
+    toast(`คัดลอก ${its.length} รายการ ไป${lbl}แล้ว`);
   });
   document.querySelectorAll('[data-ungroup]').forEach(b => b.onclick = () => {
     const all = list(), i = all.findIndex(x => x.id === b.dataset.ungroup);
