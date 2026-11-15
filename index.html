@@ -226,6 +226,9 @@ button.x:hover{color:var(--danger)}
 .selbar input{flex:1 1 100%;font-size:15px;height:42px}
 .selbar .btn{flex:1;background:var(--mc);padding:10px}
 .selbar .btn[disabled]{opacity:.45}
+.sel-dest{display:flex;gap:8px;flex:1 1 100%}
+.sel-to{display:flex;flex-direction:column;gap:3px;flex:1;font-size:12px;color:var(--muted)}
+.sel-dest input,.sel-dest select{flex:0 0 auto;width:100%;height:42px;font-size:15px;color:var(--text);box-sizing:border-box}
 .pcount{white-space:nowrap;display:inline-block;font-size:11px;font-weight:600;color:var(--mc,var(--muted));background:color-mix(in srgb, var(--mc, var(--muted)) 14%, transparent);border-radius:99px;padding:1px 7px;margin-left:6px;vertical-align:1px}
 .parts{margin-top:8px;padding:8px 10px;border-radius:10px;background:var(--surface-2);font-size:13px;color:var(--muted);display:grid;gap:3px}
 .parts > div{display:flex;justify-content:space-between;gap:8px}
@@ -546,7 +549,7 @@ button:focus:not(:focus-visible){outline:none}
 </div>
 
 <script type="module">
-const APP_VERSION = '1.21.0', APP_BUILD = '2026-11-15 18:37'; // stamped by stamp.sh before each commit
+const APP_VERSION = '1.22.0', APP_BUILD = '2026-11-15 19:31'; // stamped by stamp.sh before each commit
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getFirestore, doc, onSnapshot, setDoc, updateDoc, increment, deleteField, FieldPath } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { firebaseConfig } from './firebase-config.js';
@@ -2035,8 +2038,9 @@ function mealGroups(p, d, items) {
       <div class="selbar">${sel.mode === 'copy'
         ? `<button class="btn" data-selcopy ${sel.ids.size ? '' : 'disabled'} style="background:${C(IDS.find(x => x !== S.tab))}">→ คัดลอกไปให้${oname}${sel.ids.size ? ` (${sel.ids.size})` : ''}</button>`
         : sel.mode === 'copyday'
-        ? `<label class="dlabel sel-to">ไปวันที่<input type="date" data-selday max="${maxDayStr()}" value="${sel.toDate}" aria-label="วันปลายทาง"></label>
-        <button class="btn" data-selcopyday ${sel.ids.size && sel.toDate !== d ? '' : 'disabled'}>→ คัดลอกไป ${esc(dayLabel(sel.toDate))}${sel.ids.size ? ` (${sel.ids.size})` : ''}</button>`
+        ? `<div class="sel-dest"><label class="dlabel sel-to">วันที่<input type="date" data-selday max="${maxDayStr()}" value="${sel.toDate}" aria-label="วันปลายทาง"></label>
+        <label class="dlabel sel-to">มื้อ<select data-selmeal aria-label="มื้อปลายทาง">${MEALS.map(([mk, mn, mi]) => `<option value="${mk}"${sel.toMeal === mk ? ' selected' : ''}>${mi} ${mn}</option>`).join('')}</select></label></div>
+        <button class="btn" data-selcopyday ${sel.ids.size && (sel.toDate !== d || sel.toMeal !== sel.meal) ? '' : 'disabled'}>→ คัดลอกไป ${esc(dayLabel(sel.toDate))} · ${MEALS.find(m => m[0] === sel.toMeal)[2]}${sel.ids.size ? ` (${sel.ids.size})` : ''}</button>`
         : `<input id="selName" value="${esc(sel.name)}" placeholder="ชื่อชุด" autocomplete="off">
         <button class="btn" data-selsave ${sel.ids.size < 2 ? 'disabled' : ''}>🍽 รวมเป็นชุด${sel.ids.size ? ` (${sel.ids.size})` : ''}</button>`}
         <button class="ghost" data-selcancel>ยกเลิก</button></div>
@@ -3039,27 +3043,28 @@ function bind() {
   // Fresh ids; plan flag follows the target day (future = แผน, today/past = กินแล้ว).
   document.querySelectorAll('[data-copyday]').forEach(b => b.onclick = () => {
     const k = b.dataset.copyday;
-    const def = new Date(dayMs(day) + 864e5).toISOString().slice(0, 10);
-    mealSel = { mode: 'copyday', meal: k, toDate: def > maxDayStr() ? maxDayStr() : def, ids: new Set(list().filter(x => x.meal === k).map(x => x.id)) };
+    mealSel = { mode: 'copyday', meal: k, toDate: day, toMeal: k, ids: new Set(list().filter(x => x.meal === k).map(x => x.id)) };
     openItem = null; render();
   });
   const selday = document.querySelector('[data-selday]');
   if (selday) selday.onchange = () => { if (selday.value && mealSel) { mealSel.toDate = selday.value; render(); } };
+  const selmeal = document.querySelector('[data-selmeal]');
+  if (selmeal) selmeal.onchange = () => { if (mealSel) { mealSel.toMeal = selmeal.value; render(); } };
   on('[data-selcopyday]', () => {
-    const to = mealSel.toDate;
+    const to = mealSel.toDate, toMeal = mealSel.toMeal;
     const its = list().filter(x => mealSel.ids.has(x.id));
-    if (!its.length || !to || to === day) return;
+    if (!its.length || !to || (to === day && toMeal === mealSel.meal)) return;
     const tlist = ((p.log ||= {})[to] ||= []);
     if (!tlist.length && p.days?.[to]?.kcal) tlist.push({ id: uid(), name: 'ยอดที่บันทึกไว้ก่อนหน้า', p: 0, c: 0, f: 0, kcal: p.days[to].kcal, qty: 1, amount: 1, unit: 's' });
     const plan = isFutureDay(to);
-    const copy = x => { const c = { ...structuredClone(x), id: uid(), ...(x.parts ? { parts: x.parts.map(y => ({ ...structuredClone(y), id: uid() })) } : {}) }; if (plan) c.plan = true; else delete c.plan; return c; };
+    const copy = x => { const c = { ...structuredClone(x), id: uid(), meal: toMeal, ...(x.parts ? { parts: x.parts.map(y => ({ ...structuredClone(y), id: uid() })) } : {}) }; if (plan) c.plan = true; else delete c.plan; return c; };
     tlist.push(...its.map(copy));
     recordDay(p, to, true);
     for (const x of its) if (x.foodId) sharedWrite({ [`uses.${x.foodId}`]: increment(1) });
-    const lbl = dayLabel(to);
+    const lbl = dayLabel(to), mn = MEALS.find(m => m[0] === toMeal)[1];
     mealSel = null;
     save(); render();
-    toast(`คัดลอก ${its.length} รายการ ไป${lbl}แล้ว`);
+    toast(`คัดลอก ${its.length} รายการ ไป${lbl} · ${mn}แล้ว`);
   });
   document.querySelectorAll('[data-ungroup]').forEach(b => b.onclick = () => {
     const all = list(), i = all.findIndex(x => x.id === b.dataset.ungroup);
