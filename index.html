@@ -549,7 +549,7 @@ button:focus:not(:focus-visible){outline:none}
 </div>
 
 <script type="module">
-const APP_VERSION = '1.22.0', APP_BUILD = '2026-11-15 19:31'; // stamped by stamp.sh before each commit
+const APP_VERSION = '1.23.0', APP_BUILD = '2026-11-26 12:14'; // stamped by stamp.sh before each commit
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getFirestore, doc, onSnapshot, setDoc, updateDoc, increment, deleteField, FieldPath } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { firebaseConfig } from './firebase-config.js';
@@ -2397,6 +2397,8 @@ function drawIntake(id, n) {
   };
   // TDEE of each day (real from Health when available), solid and stepped like the target; no band.
   const tdeeCol = css('--fat');
+  // BMR: the floor you should never eat below — a flat solid red line across all days.
+  const bmrCol = css('--danger'), bmr = Math.round(calc(p)?.bmr || 0);
   const band = {
     id: 'tdeeLine',
     afterDatasetsDraw(chart) {
@@ -2409,6 +2411,14 @@ function drawIntake(id, n) {
       });
       ctx.strokeStyle = surface; ctx.lineWidth = 5; ctx.stroke();
       ctx.strokeStyle = tdeeCol; ctx.lineWidth = 2; ctx.stroke();
+      // BMR line, flat across the whole chart (halo so it reads over the bars).
+      let yB = null;
+      if (bmr > 0) {
+        yB = ys.getPixelForValue(bmr);
+        ctx.beginPath(); ctx.moveTo(a.left, yB); ctx.lineTo(a.right, yB);
+        ctx.strokeStyle = surface; ctx.lineWidth = 5; ctx.stroke();
+        ctx.strokeStyle = bmrCol; ctx.lineWidth = 2; ctx.stroke();
+      }
       // Names in front of the lines, at the left edge.
       // Names sit in the left padding, in front of where each line starts (values are in the tooltip).
       const x0 = days[0], yT = ys.getPixelForValue(tdeeX(x0)), yG = ys.getPixelForValue(tgt(x0));
@@ -2418,6 +2428,7 @@ function drawIntake(id, n) {
       };
       tag('TDEE', yT - (yT <= yG ? gap : -gap), tdeeCol);
       tag('เป้า', yG + (yT <= yG ? gap : -gap), strong);
+      if (yB != null && Math.abs(yB - yG) >= 11) tag('BMR', yB, bmrCol);
       ctx.restore();
     }
   };
@@ -2448,7 +2459,7 @@ function drawIntake(id, n) {
           callbacks: {
             title: it => new Date(dayMs(days[it[0].dataIndex].d)).toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC' }),
             label: it => { const x = days[it.dataIndex], d = x.kcal - tgt(x), ty = typeLabel(dayTypeOf(p, x.d));
-              return [`${fmt(x.kcal)} kcal${ty ? ` · ${ty}` : ''}`, `${d > 0 ? '+' : 'ขาด '}${fmt(Math.abs(d))} จากเป้า ${fmt(tgt(x))}`, `TDEE ${fmt(tdeeX(x))} − แผนลด ${fmt(Math.max(0, tdeeX(x) - tgt(x)))}`, ...(d > 0 ? [STATE_WORD[kcalState(x.kcal, tgt(x), tdeeX(x), 0)]] : []), ...(x.est ? [`⌚ เป้าจาก Health · ตอนวางแผน ${fmt(x.est)}`] : [])]; }
+              return [`${fmt(x.kcal)} kcal${ty ? ` · ${ty}` : ''}`, `${d > 0 ? '+' : 'ขาด '}${fmt(Math.abs(d))} จากเป้า ${fmt(tgt(x))}`, `TDEE ${fmt(tdeeX(x))} − แผนลด ${fmt(Math.max(0, tdeeX(x) - tgt(x)))}`, ...(bmr > 0 ? [`BMR ${fmt(bmr)} (ห้ามต่ำกว่านี้)`] : []), ...(d > 0 ? [STATE_WORD[kcalState(x.kcal, tgt(x), tdeeX(x), 0)]] : []), ...(x.est ? [`⌚ เป้าจาก Health · ตอนวางแผน ${fmt(x.est)}`] : [])]; }
           }
         }
       },
