@@ -549,7 +549,7 @@ button:focus:not(:focus-visible){outline:none}
 </div>
 
 <script type="module">
-const APP_VERSION = '1.23.0', APP_BUILD = '2026-11-26 12:14'; // stamped by stamp.sh before each commit
+const APP_VERSION = '1.24.0', APP_BUILD = '2026-11-30 15:19'; // stamped by stamp.sh before each commit
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getFirestore, doc, onSnapshot, setDoc, updateDoc, increment, deleteField, FieldPath } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { firebaseConfig } from './firebase-config.js';
@@ -1017,17 +1017,34 @@ function dayPlan(p, d = todayStr(), raw = false) {
   return { tdee, kcal, est, off, estKcal: Math.max(est + off - (+p.deficit || 0), r.floor), real, sofar, type, wk, wkAdd, src: real ? 'health' : live ? 'live' : wk > 0 ? 'workout' : type ? 'type' : 'avg' };
 }
 
-// Protein = g/kg bodyweight; fat = % of calories (WHO/IOM AMDR 20–35%); carbs = whatever is left.
+// Lean (fat-free) mass in kg, so protein can be based on muscle rather than total weight.
+// Prefers a body-composition scan (Boditrax FatFreeMass); else derives it from the latest
+// weigh-in that recorded % body fat (lean = weight × (1 − fat/100)). null when no fat data at all.
+function leanMass(p) {
+  const sd = scanDates(p);
+  for (let i = sd.length - 1; i >= 0; i--) { const s = p.scans[sd[i]]; if (s && +s.FatFreeMass > 0) return { kg: +s.FatFreeMass, src: 'scan', date: sd[i] }; }
+  const fp = sorted(p).filter(x => x.fat != null && +x.fat > 0 && +x.weight > 0).at(-1);
+  if (fp) return { kg: +fp.weight * (1 - +fp.fat / 100), src: 'fat', date: fp.date };
+  return null;
+}
+
+// Protein = g/kg of a basis mass; fat = % of calories (WHO/IOM AMDR 20–35%); carbs = whatever is left.
+// Basis = lean (fat-free) mass when body-fat data exists, so fat tissue isn't counted (default for Ton);
+// weight otherwise (Patt, who records no fat %). p.proteinBasis overrides the default.
 function macros(p, d = todayStr()) {
   const r = calc(p);
   if (!r) return null;
   const kcal = dayPlan(p, d).kcal;
   const perKg = +(p.proteinPerKg ?? 2), fatPct = +(p.fatPct ?? 30);
-  const protG = r.w * perKg, protK = protG * 4;
+  const lean = leanMass(p);
+  const basis = p.proteinBasis ?? (lean ? 'lean' : 'weight');
+  const onLean = basis === 'lean' && !!lean;
+  const basisW = onLean ? lean.kg : r.w;
+  const protG = basisW * perKg, protK = protG * 4;
   const fatK = kcal * fatPct / 100, fatG = fatK / 9;
   const carbK = Math.max(0, kcal - protK - fatK), carbG = carbK / 4;
   const pct = k => k / kcal * 100;
-  return { kcal, perKg, fatPct, w: r.w,
+  return { kcal, perKg, fatPct, w: r.w, basis, basisW, lean: onLean ? lean : null,
     prot: { g: protG, k: protK, pct: pct(protK) },
     carb: { g: carbG, k: carbK, pct: pct(carbK) },
     fat: { g: fatG, k: fatK, pct: pct(fatK) } };
@@ -1679,9 +1696,19 @@ function macroSettings(id) {
   const p = S.people[id], m = macros(p);
   if (!m) return '<div class="muted">กรอกข้อมูลส่วนตัวและบันทึกน้ำหนักก่อน</div>';
   const chips = (field, opts, val, unit) => `<div class="chips">${opts.map(v => `<button data-chip="${field}" data-v="${v}" class="${+val === v ? 'on' : ''}">${v}${unit}</button>`).join('')}</div>`;
+  const lean = leanMass(p), onLean = m.basis === 'lean' && m.lean;
+  // Only show the basis picker to people who have body-fat data (a scan or a % recorded on a weigh-in).
+  const basisSel = lean ? `<label>คิดโปรตีนจาก<select data-f="proteinBasis">
+        <option value="lean" ${m.basis === 'lean' ? 'selected' : ''}>มวลไร้ไขมัน (${fmt(lean.kg, 1)} กก. · ${lean.src === 'scan' ? 'เครื่องชั่ง' : '% ไขมันล่าสุด'})</option>
+        <option value="weight" ${m.basis === 'weight' ? 'selected' : ''}>น้ำหนักตัว (${fmt(m.w, 1)} กก.)</option>
+      </select></label>` : '';
+  const protLabel = onLean
+    ? 'โปรตีน (ก. ต่อ กก. มวลไร้ไขมัน · ลดน้ำหนักแนะนำ 2.0–2.6)'
+    : 'โปรตีน (ก. ต่อ กก. น้ำหนักตัว · ช่วงลดน้ำหนักแนะนำ 1.6–2.2)';
   return `
     <div class="goal-grid">
-      <label>โปรตีน (ก. ต่อ กก. น้ำหนักตัว · ช่วงลดน้ำหนักแนะนำ 1.6–2.2)${chips('proteinPerKg', [1.2, 1.6, 1.8, 2, 2.2], m.perKg, '')}</label>
+      ${basisSel}
+      <label>${protLabel}${chips('proteinPerKg', [1.2, 1.6, 1.8, 2, 2.2], m.perKg, '')} → <b>${fmt(Math.round(m.prot.g))} ก./วัน</b></label>
       <label>ไขมัน (% ของแคล)${chips('fatPct', [25, 30, 35], m.fatPct, '%')}</label>
     </div>
     ${m.carb.pct < 30 ? `<div class="alert">คาร์บเหลือแค่ ${fmt(m.carb.pct)}% (ช่วงลดน้ำหนักควรมี 30% ขึ้นไป) ลองลดไขมันเป็น 25%</div>` : ''}`;
