@@ -39,10 +39,13 @@ def patch(project, pin, field_path, body):
         return json.load(r)
 
 def gen_id(existing):
+    # First char must be a letter: Firestore updateMask fieldPaths can't start
+    # with a digit (foods.<id>), so a digit-first id makes the PATCH 400.
     import random, string
-    alpha = string.digits + string.ascii_lowercase
+    first = string.ascii_lowercase
+    rest = string.digits + string.ascii_lowercase
     while True:
-        i = "".join(random.choice(alpha) for _ in range(7))
+        i = random.choice(first) + "".join(random.choice(rest) for _ in range(6))
         if i not in existing:
             return i
 
