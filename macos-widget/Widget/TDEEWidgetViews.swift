@@ -23,6 +23,26 @@ struct TDEEWidgetView: View {
     }
 }
 
+// MARK: - Refresh button (interactive widget, macOS 14+)
+
+private struct RefreshButton: View {
+    var labelled = false
+    var body: some View {
+        Button(intent: RefreshIntent()) {
+            if labelled {
+                Label("ลองใหม่", systemImage: "arrow.clockwise")
+                    .font(.system(size: 12, weight: .semibold))
+            } else {
+                Image(systemName: "arrow.clockwise")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .contentShape(Rectangle())
+            }
+        }
+        .buttonStyle(.plain)
+    }
+}
+
 // MARK: - Ring
 
 private struct CalorieRing: View {
@@ -75,6 +95,7 @@ private struct SmallView: View {
             }
         }
         .padding(4)
+        .overlay(alignment: .topTrailing) { RefreshButton().padding(2) }
     }
 }
 
@@ -103,8 +124,11 @@ private struct MediumView: View {
                 RemainingLabel(stats: stats)
                 Row(label: "โปรตีน", value: "\(gram(stats.proteinG)) ก.", color: proteinColor)
                 Spacer(minLength: 0)
-                Text("อัปเดต \(timeString(date))")
-                    .font(.system(size: 10)).foregroundStyle(.tertiary)
+                HStack(spacing: 6) {
+                    Text("อัปเดต \(timeString(date))")
+                        .font(.system(size: 10)).foregroundStyle(.tertiary)
+                    RefreshButton()
+                }
             }
             Spacer(minLength: 0)
         }
@@ -148,6 +172,7 @@ private struct MessageView: View {
         VStack(spacing: 6) {
             Image(systemName: "fork.knife.circle").font(.system(size: 26)).foregroundStyle(.secondary)
             Text(text).font(.system(size: 12)).multilineTextAlignment(.center).foregroundStyle(.secondary)
+            RefreshButton(labelled: true)
         }.padding(8)
     }
 }
