@@ -1,0 +1,9 @@
+// คัดลอกไฟล์นี้เป็น Local.xcconfig (ซึ่ง gitignored) แล้วใส่ค่าจริง
+// ห้าม commit PIN ลง repo สาธารณะ
+TDEE_PIN = YOUR_PIN
+TDEE_PERSON = ton
+
+// ใส่ Team ID ของ Apple Developer เพื่อเซ็นแอป (ดูได้ใน Xcode > Settings > Accounts)
+// เว้นว่างไว้ได้ แล้วไปตั้งใน Xcode แท็บ Signing & Capabilities แทน
+DEVELOPMENT_TEAM =
+CODE_SIGN_STYLE = Automatic

@@ -1,0 +1,70 @@
+name: TDEEWidget
+options:
+  bundleIdPrefix: com.tdee.widget
+  createIntermediateGroups: true
+  deploymentTarget:
+    macOS: "14.0"
+
+configFiles:
+  Debug: Local.xcconfig
+  Release: Local.xcconfig
+
+settings:
+  base:
+    MARKETING_VERSION: "1.25.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+    GENERATE_INFOPLIST_FILE: "NO"
+
+targets:
+  TDEEWidgetHost:
+    type: application
+    platform: macOS
+    sources:
+      - path: App
+      - path: Shared
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: TDEE Widget
+        LSUIElement: false
+        TDEEPin: $(TDEE_PIN)
+        TDEEPerson: $(TDEE_PERSON)
+    entitlements:
+      path: App/App.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.tdee.widget.host
+        INFOPLIST_KEY_NSHumanReadableCopyright: ""
+    dependencies:
+      - target: TDEEWidgetExtension
+    preBuildScripts:
+      - name: Stamp version + build date
+        script: "\"${PROJECT_DIR}/stamp-widget.sh\""
+        basedOnDependencyAnalysis: false
+
+  TDEEWidgetExtension:
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: Widget
+      - path: Shared
+    info:
+      path: Widget/Info.plist
+      properties:
+        CFBundleDisplayName: TDEE ต้น
+        TDEEPin: $(TDEE_PIN)
+        TDEEPerson: $(TDEE_PERSON)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: Widget/Widget.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.tdee.widget.host.widget

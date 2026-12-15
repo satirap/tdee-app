@@ -9,3 +9,10 @@ export_cda.xml
 backups/
 CLAUDE.local.md
 Boditrax Data/
+
+# macOS widget (native) — secrets & generated output
+macos-widget/Local.xcconfig
+macos-widget/Shared/BuildInfo.generated.swift
+macos-widget/TDEEWidget.xcodeproj/
+macos-widget/build/
+macos-widget/DerivedData/
