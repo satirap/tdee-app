@@ -15,6 +15,20 @@ settings:
     CURRENT_PROJECT_VERSION: "1"
     SWIFT_VERSION: "5.0"
     GENERATE_INFOPLIST_FILE: "NO"
+    # Our own trusted stamp-widget.sh pre-build phase reads ../VERSION and writes
+    # Shared/BuildInfo.generated.swift. Xcode 27 sandboxes script phases by
+    # default and blocks that ("Operation not permitted"); disable it here.
+    ENABLE_USER_SCRIPT_SANDBOXING: "NO"
+
+schemes:
+  TDEEWidgetHost:
+    build:
+      targets:
+        TDEEWidgetHost: all
+    run:
+      config: Debug
+    archive:
+      config: Release
 
 targets:
   TDEEWidgetHost:
