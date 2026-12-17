@@ -549,9 +549,9 @@ button:focus:not(:focus-visible){outline:none}
 </div>
 
 <script type="module">
-const APP_VERSION = '1.24.0', APP_BUILD = '2026-11-30 15:19'; // stamped by stamp.sh before each commit
+const APP_VERSION = '1.24.1', APP_BUILD = '2026-12-17 18:08'; // stamped by stamp.sh before each commit
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
-import { getFirestore, doc, onSnapshot, setDoc, updateDoc, increment, deleteField, FieldPath } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { getFirestore, initializeFirestore, doc, onSnapshot, setDoc, updateDoc, increment, deleteField, FieldPath } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { firebaseConfig } from './firebase-config.js';
 import { STD_FOODS } from './foods-th.js';
 
@@ -601,7 +601,11 @@ const configured = firebaseConfig.apiKey && !firebaseConfig.apiKey.startsWith('Y
 const fb = configured ? initializeApp(firebaseConfig) : null;
 // The PIN is never stored in this (public) code: data lives at vault/{pin}/people/{id}
 // and firestore.rules only allows the real PIN, so a wrong PIN is rejected by Firebase itself.
-const db = fb && getFirestore(fb);
+// Force long-polling instead of the default fetch-stream WebChannel. On iOS WebKit and on
+// some networks/proxies the streaming transport can stall so writes never ack (promise hangs)
+// while reads still work — exactly the "กำลังบันทึก… ค้าง" seen in the field. Long-polling is
+// slightly higher-latency but reliable; for a 2-person tracker reliability wins. (2026-12-17)
+const db = fb && initializeFirestore(fb, { experimentalForceLongPolling: true });
 let pin = null, loaded = new Set(), dbError = null, pinError = '', unsubs = [];
 try { pin = localStorage.getItem(PIN_KEY); } catch {}
 const personDoc = id => doc(db, 'vault', pin, 'people', id);
@@ -648,16 +652,23 @@ let sending = false;      // a write is in flight
 let lastSaved = null;     // ms of the last server ack
 let writeFail = null;     // {at} of the last failure not yet cleared by a later success
 function enqueueWrite(label, run) { writeQ.push({ label, run }); renderSave(); pumpWrites(); }
+let stallTimer = null;    // fires if the in-flight write neither resolves nor rejects (transport stall)
 function pumpWrites() {
   if (sending || !writeQ.length) return;
   sending = true; renderSave();
+  // Safety net: a stalled WebChannel write can leave the promise pending forever, which used to
+  // show "กำลังบันทึก…" silently. If the head write hasn't settled in 20s, surface ⚠︎ (the job
+  // stays at the head and is still waiting / will retry); cleared the moment any write acks.
+  clearTimeout(stallTimer);
+  stallTimer = setTimeout(() => { if (sending) { writeFail = { at: Date.now() }; renderSave(); } }, 20000);
   writeQ[0].run()
     .then(() => {
-      writeQ.shift(); sending = false; lastSaved = Date.now();
-      if (!writeQ.length) writeFail = null;
+      clearTimeout(stallTimer);
+      writeQ.shift(); sending = false; lastSaved = Date.now(); writeFail = null;
       renderSave(); pumpWrites();
     })
     .catch(err => {
+      clearTimeout(stallTimer);
       sending = false;
       if (err.code === 'permission-denied') { writeQ.length = 0; renderSave(); onDbError(err); return; } // wrong PIN → drop all, lock
       console.warn('write failed, will retry', err.code || err.message);
